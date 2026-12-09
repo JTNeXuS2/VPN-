@@ -1,6 +1,10 @@
 ## DPI тестер. DNS, домены и т.п. https://github.com/Runnin4ik/dpi-detector
 ### старт в докер с вебкой
 ```
+### ########################################
+# Установим докер
+### ########################################
+curl -sSL https://get.docker.com | sh
 docker run -d --name dpi-detector-web -p 7681:7681 --restart unless-stopped ghcr.io/runnin4ik/dpi-detector:web
 ```
 ### удалить
