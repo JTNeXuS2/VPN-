@@ -21,6 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/begugla0/yandexspeedtestcli/main/ya
 ## sni-pinger https://github.com/begugla0/sni-pinger
 
 ## Прочее
+проверка на BAN-IP [cheburcheck](https://cheburcheck.ru/)
 ```
 IP region
 bash <(wget -qO- https://ipregion.vrnt.xyz)
