@@ -1,33 +1,12 @@
 #!/bin/bash
 
-sudo apt update && sudo apt upgrade -y && sudo apt install -y software-properties-common linux-headers-$(uname -r) dkms iproute2 iptables iptables-persistent && sudo apt autoremove -y
+### ########################################
+# предварительно копируем ранее сохраненные настройки в root\amnezia-backup дописав правильные public_ip и endpoint в web_config.json
 
 ### ########################################
 # Установим докер
 ### ########################################
 curl -sSL https://get.docker.com | sh
-sudo usermod -aG docker $(whoami)
-
-### ########################################
-# 1. Установка модуля ядра AmneziaWG на хост Ubuntu 22 из PPA
-### ########################################
-sudo add-apt-repository ppa:amnezia/ppa -y
-sudo apt-get install -y amneziawg-dkms amneziawg-tools
-
-# Проверка и принудительная загрузка модуля AmneziaWG в память хоста
-if modinfo amneziawg &>/dev/null; then
-  echo "== Загрузка и настройка модуля ядра amneziawg =="
-  sudo modprobe amneziawg
-  
-  # Прописываем в автозагрузку, если модуля там еще нет
-  if ! grep -q "^amneziawg$" /etc/modules; then
-    echo "amneziawg" | sudo tee -a /etc/modules
-  fi
-  echo "[+] Модуль ядра amneziawg успешно инициализирован."
-else
-  echo "[-] Ошибка: Модуль amneziawg не собрался. Проверьте вывод команды 'dkms status'"
-  exit 1
-fi
 
 ### ########################################
 # 2. Очистка старых контейнеров и обновление
@@ -82,6 +61,11 @@ docker run -d \
   -e DEFAULT_ALLOWED_IPS="0.0.0.0/1,128.0.0.0/1,::/1,8000::/1" \
   -v amnezia-data:/etc/amnezia \
   alexishw/amneziawg-web-ui:master
+
+# Скопировать содержимое резервной копии обратно в контейнер
+docker cp ./amnezia-backup/. amnezia-web-ui:/etc/amnezia/
+# Перезапустить контейнер, чтобы применить конфигурацию
+docker restart amnezia-web-ui
 
 echo ""
 echo "== Проверка запущенных контейнеров =="
