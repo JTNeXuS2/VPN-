@@ -62,10 +62,13 @@ docker run -d \
   -v amnezia-data:/etc/amnezia \
   alexishw/amneziawg-web-ui:master
 
-# Скопировать содержимое резервной копии обратно в контейнер
+# сохранить настройки контейнера
+#docker cp amnezia-web-ui:/etc/amnezia ./amnezia-backup/
+# Восстановить из резервной копии обратно в контейнер
 docker cp ./amnezia-backup/. amnezia-web-ui:/etc/amnezia/
 # Перезапустить контейнер, чтобы применить конфигурацию
 docker restart amnezia-web-ui
+
 
 echo ""
 echo "== Проверка запущенных контейнеров =="
