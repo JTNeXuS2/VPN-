@@ -2,11 +2,24 @@
 
 ###############################################
 # Установка ядра AWG
-sudo apt update -y && sudo apt install -y software-properties-common && sudo add-apt-repository ppa:amnezia/ppa -y && sudo apt update -y
-sudo apt install -y curl ipset resolvconf dkms linux-headers-$(uname -r) amneziawg-tools amneziawg-dkms
-sudo modprobe amneziawg && ! grep -q "^amneziawg$" /etc/modules && echo "amneziawg" | sudo tee -a /etc/modules
-sudo dkms status && sudo lsmod | grep amneziawg
-sudo apt install -y apache2-utils
+###############################################
+# Установка ядра AWG (если ещё не установлен)
+###############################################
+if lsmod | grep -q "^amneziawg"; then
+    echo "== Модуль ядра amneziawg уже загружен, пропускаем установку =="
+else
+    echo "== Установка ядра AWG =="
+    sudo apt update -y && sudo apt install -y software-properties-common && sudo add-apt-repository ppa:amnezia/ppa -y && sudo apt update -y
+    sudo apt install -y curl ipset resolvconf dkms linux-headers-$(uname -r) amneziawg-tools amneziawg-dkms
+    sudo modprobe amneziawg && ! grep -q "^amneziawg$" /etc/modules && echo "amneziawg" | sudo tee -a /etc/modules
+    sudo dkms status && sudo lsmod | grep amneziawg
+fi
+if command -v htpasswd >/dev/null 2>&1; then
+    echo "== apache2-utils уже установлен =="
+else
+    echo "== Установка apache2-utils =="
+    sudo apt install -y apache2-utils
+fi
 
 ###############################################
 # Проверить и запустить awg тунель VPS_0 -> VPS_N
