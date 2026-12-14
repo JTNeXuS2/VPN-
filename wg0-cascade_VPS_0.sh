@@ -1,6 +1,5 @@
 #!/bin/sh
 
-sudo apt update && apt upgrade -y && apt autoremove -y
 sudo apt install -y apache2-utils
 
 ### ########################################
