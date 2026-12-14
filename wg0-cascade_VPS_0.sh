@@ -28,15 +28,12 @@ docker pull ghcr.io/wg-easy/wg-easy | echo == Update wg-easy ==
 ### ########################################
 clear
 echo ""
-echo -n " [#] Введите пароль WEB панели: "
-read PASS
-echo ""
-PASS=$PASS
+read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /dev/tty
 
 wg_host=$(wget -q -O - http://api.ipify.org)
 wg_webport=51821
 wg_listen=51820
-wg_PASSWORD=$PASS
+wg_PASSWORD=$WEB_PASSWORD
 wg_pass=$(htpasswd -nbB admin $wg_PASSWORD)
 wg_pass=${wg_pass#*:}
 
@@ -73,7 +70,7 @@ docker ps
 echo ""
 echo ""
 echo "== WEB адрес WG == http://$wg_host:$wg_webport"
-echo "== Web Password == $PASS"
+echo "== Web Password == $WEB_PASSWORD"
 echo "== Web PASSWORD_HASH == $wg_pass"
 
 ### ########################################
