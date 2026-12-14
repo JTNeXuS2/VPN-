@@ -3,7 +3,7 @@
 ######################################################
 # для упрощения пользуемся простой веб панелью AWG alexishw/amneziawg-web-ui
 # в ней создаем конфиг для входных VPS_0
-curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/amnezia-web-ui-setup.sh | sh
+`curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/amnezia-web-ui-setup.sh | sh`
 
 #Воизбежания блокировок по ип адресам лучше запретить все подключения кроме каскадов
 # Разрешаем подсети и ОБЯЗАТЕЛЬНО IP VPS_0 каскадов и уже установленные соединения (чтобы не оборвать текущую сессию и ответы на исходящие запросы)
