@@ -1,6 +1,36 @@
 #!/bin/sh
 
+###############################################
+# Установка ядра AWG
+sudo apt update -y && sudo apt install -y software-properties-common && sudo add-apt-repository ppa:amnezia/ppa -y && sudo apt update -y
+sudo apt install -y curl ipset resolvconf dkms linux-headers-$(uname -r) amneziawg-tools amneziawg-dkms
+sudo modprobe amneziawg && ! grep -q "^amneziawg$" /etc/modules && echo "amneziawg" | sudo tee -a /etc/modules
+sudo dkms status && sudo lsmod | grep amneziawg
 sudo apt install -y apache2-utils
+
+###############################################
+# Проверить и запустить awg тунель VPS_0 -> VPS_N
+systemctl stop awg-quick@awg1
+chmod 600 /etc/amnezia/amneziawg/awg1.conf
+systemctl start awg-quick@awg1
+sudo awg show awg1
+if [ ! -L /root/awg/awg1_link.conf ]; then
+    ln -s /etc/amnezia/amneziawg/awg1.conf /root/awg/awg1_link.conf
+fi
+# Проверка туннеля
+echo "=== Проверка туннеля ==="
+if curl -s --interface awg1 --max-time 5 -o /dev/null -w "%{http_code}" https://google.com 2>/dev/null | grep -q "200\|301\|302"; then
+    echo "✓ Туннель работает"
+else
+    echo "✗ Туннель не работает, пробуем microsoft.com..."
+    if curl -s --interface awg1 --max-time 5 -o /dev/null -w "%{http_code}" https://microsoft.com 2>/dev/null | grep -q "200\|301\|302"; then
+        echo "✓ Туннель работает"
+    else
+        echo "✗ Туннель НЕ РАБОТАЕТ! требуеться проверить клиентский конфиг или модуль ядра"
+        exit 1
+    fi
+fi
+###############################################
 
 ### ########################################
 # Установим докер (если ещё не установлен)
@@ -11,7 +41,6 @@ else
   echo "== Установка Docker =="
   curl -sSL https://get.docker.com | sh
 fi
-
 sudo usermod -aG docker $(whoami)
 
 
