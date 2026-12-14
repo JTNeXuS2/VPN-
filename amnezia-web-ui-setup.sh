@@ -71,3 +71,12 @@ docker restart amnezia-web-ui
 echo ""
 echo "== Проверка запущенных контейнеров =="
 docker ps
+
+echo ""
+echo "=========================================="
+echo " Веб-панель AmneziaWG"
+echo "=========================================="
+echo " Адрес:  http://$wg_host:$WEB_PORT"
+echo " Логин:  $WEB_USER"
+echo " Пароль: $WEB_PASSWORD"
+echo "=========================================="
