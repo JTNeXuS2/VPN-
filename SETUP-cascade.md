@@ -46,7 +46,9 @@ docker run -d \
   --restart always \
   valnesfjord/tg-ws-proxy-rs
 ```
+
 ################### (Опционально) ###################
+```
 # Запуск второго контейнера порт 1445
 docker run -d \
   --name tg-ws-proxy-2 \
@@ -54,3 +56,4 @@ docker run -d \
   -e TG_SECRET="ddHEX" \
   --restart always \
   valnesfjord/tg-ws-proxy-rs
+```
