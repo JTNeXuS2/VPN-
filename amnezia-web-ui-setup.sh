@@ -22,10 +22,10 @@ docker pull alexishw/amneziawg-web-ui:master
 ### ########################################
 clear
 echo ""
-read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /dev/tty
-echo ""
 read -p " [#] Введите имя пользователя WEB панели (по умолчанию admin): " WEB_USER < /dev/tty
 WEB_USER=${WEB_USER:-admin}
+echo ""
+read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /dev/tty
 
 # Получение внешнего IP сервера
 wg_host=$(wget -q -O - http://icanhazip.com)
