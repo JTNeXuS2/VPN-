@@ -1,15 +1,20 @@
 #!/bin/sh
 
 sudo apt update && apt upgrade -y && apt autoremove -y
+sudo apt install -y apache2-utils
 
 ### ########################################
-# Установим докер
+# Установим докер (если ещё не установлен)
 ### ########################################
-# echo удалить все контейнеры
-# sudo docker rmi $(sudo docker images -q)
-curl -sSL https://get.docker.com | sh
+if command -v docker >/dev/null 2>&1; then
+  echo "== Docker уже установлен, пропускаем установку =="
+else
+  echo "== Установка Docker =="
+  curl -sSL https://get.docker.com | sh
+fi
+
 sudo usermod -aG docker $(whoami)
-sudo apt install -y apache2-utils
+
 
 ### ########################################
 # Установим/обновим Wireguard
