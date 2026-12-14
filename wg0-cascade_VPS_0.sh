@@ -103,6 +103,8 @@ docker run --detach \
   --volume ~/.wg-easy:/etc/wireguard \
   --cap-add NET_ADMIN \
   --cap-add SYS_MODULE \
+  --sysctl="net.ipv4.conf.all.src_valid_mark=1" \
+  --sysctl="net.ipv4.ip_forward=1" \
   --restart unless-stopped \
   ghcr.io/wg-easy/wg-easy
 
@@ -117,12 +119,13 @@ echo "== Web PASSWORD_HASH == $wg_pass"
 ### ########################################
 # разрешим трафик
 # Автоматически находим имя основного интерфейса с доступом в интернет
+: '
 MAIN_INTF=$(ip route | grep default | awk '{print $5}' | head -n1)
 
 sudo iptables -t nat -A POSTROUTING -o "$MAIN_INTF" -j MASQUERADE
 sudo iptables -A FORWARD -i awg1 -j ACCEPT
 sudo iptables -A FORWARD -o awg1 -j ACCEPT
-
+'
 
 ### ########################################
 # сохраним sysctl 
