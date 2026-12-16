@@ -16,9 +16,10 @@ curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/amnezi
 sudo iptables -A INPUT -i lo -j ACCEPT
 sudo iptables -A INPUT -s 10.0.0.0/8 -j ACCEPT
 sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-### ОБЯЗАТЕЛЬНО разрешаем VPS_0
+### ОБЯЗАТЕЛЬНО разрешаем VPS_0 или подсеть хостера
 sudo iptables -A INPUT -s 212.15.49.85 -j ACCEPT
-sudo iptables -A INPUT -s 103.102.229.233 -j ACCEPT
+sudo iptables -A INPUT -s 103.102.229.0/24 -j ACCEPT
+sudo iptables -A INPUT -s 194.87.54.0/24 -j ACCEPT
 # Запрещаем все остальные входящие подключения
 sudo iptables -P INPUT DROP
 ```
