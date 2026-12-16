@@ -59,7 +59,7 @@ docker run -d \
   -e NGINX_PASSWORD="$WEB_PASSWORD" \
   -e AUTO_START_SERVERS=true \
   -e DEFAULT_MTU=1420 \
-  -e DEFAULT_SUBNET="10.8.0.0/24" \
+  -e DEFAULT_SUBNET="10.0.0.0/24" \
   -e DEFAULT_DNS="9.9.9.9,1.1.1.1" \
   -e DEFAULT_ALLOWED_IPS="0.0.0.0/1,128.0.0.0/1,::/1,8000::/1" \
   -v amnezia-data:/etc/amnezia \
