@@ -36,7 +36,7 @@ read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /de
 wg_host=$(wget -q -O - http://icanhazip.com)
 
 # Порты
-WEB_PORT=8080
+WEB_PORT=5000
 WG_PORT=51820
 
 ### ########################################
