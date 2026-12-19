@@ -118,7 +118,7 @@ echo "== Web Password == $WEB_PASSWORD"
 echo "== Web PASSWORD_HASH == $wg_pass"
 
 # backup
-docker cp wg-easy:/etc/wireguard ./wg-easy-backup/
+rm -rf ./wg-easy-backup && docker cp wg-easy:/etc/wireguard ./wg-easy-backup/
 
 ### ########################################
 # разрешим трафик
