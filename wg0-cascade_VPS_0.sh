@@ -68,6 +68,9 @@ docker pull ghcr.io/wg-easy/wg-easy | echo == Update wg-easy ==
 # параметры запуска Wireguard
 ### ########################################
 clear
+# restore
+docker cp ./wg-easy-backup/. wg-easy:/etc/wireguard
+
 echo ""
 read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /dev/tty
 
@@ -113,6 +116,9 @@ echo ""
 echo "== WEB адрес WG == http://$wg_host:$wg_webport"
 echo "== Web Password == $WEB_PASSWORD"
 echo "== Web PASSWORD_HASH == $wg_pass"
+
+# backup
+docker cp wg-easy:/etc/wireguard ./wg-easy-backup/
 
 ### ########################################
 # разрешим трафик
