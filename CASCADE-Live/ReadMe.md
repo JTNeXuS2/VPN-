@@ -43,6 +43,7 @@ bash /root/awg/awg-routing-custom.sh
 # 1. Очистка старых контейнеров
 docker stop tg-ws-proxy tg-ws-proxy-2 2>/dev/null
 docker rm tg-ws-proxy tg-ws-proxy-2 2>/dev/null
+docker pull valnesfjord/tg-ws-proxy-rs:latest
 
 # Запуск первого контейнера внешний порт 1443
 docker run -d \
