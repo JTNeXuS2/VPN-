@@ -11,17 +11,8 @@
 # в ней создаем конфиг для входных VPS_0
 curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/amnezia-web-ui-setup.sh | sh
 
-#Воизбежания блокировок по ип адресам лучше запретить все подключения кроме каскадов
-# Разрешаем подсети и ОБЯЗАТЕЛЬНО IP VPS_0 каскадов и уже установленные соединения (чтобы не оборвать текущую сессию и ответы на исходящие запросы)
-sudo iptables -A INPUT -i lo -j ACCEPT
-sudo iptables -A INPUT -s 10.0.0.0/8 -j ACCEPT
-sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-### ОБЯЗАТЕЛЬНО разрешаем VPS_0 или подсеть хостера
-sudo iptables -A INPUT -s 212.15.49.85 -j ACCEPT
-sudo iptables -A INPUT -s 103.102.229.0/24 -j ACCEPT
-sudo iptables -A INPUT -s 194.87.54.0/24 -j ACCEPT
-# Запрещаем все остальные входящие подключения
-sudo iptables -P INPUT DROP
+#Воизбежания блокировок по ип адресам лучше запретить все подключения кроме каскадов к RU адресам
+curl -fsSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/CASCADE-Live/VPS-N/root/awg/awg-routing-block_ru_zone.sh -o /root/awg/awg-routing-block_ru_zone.sh && chmod +x /root/awg/awg-routing-block_ru_zone.sh && bash /root/awg/awg-routing-block_ru_zone.sh
 ```
 
 ######################################################
