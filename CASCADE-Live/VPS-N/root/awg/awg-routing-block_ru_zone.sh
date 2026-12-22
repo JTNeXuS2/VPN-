@@ -1,14 +1,15 @@
 #!/bin/bash
 
+# скачать запустить
 : '
-chmod +x /root/awg/awg-routing-block_ru_zone.sh
-bash /root/awg/awg-routing-block_ru_zone.sh
+mkdir -p /root/awg && curl -fsSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/CASCADE-Live/VPS-N/root/awg/awg-routing-block_ru_zone.sh -o /root/awg/awg-routing-block_ru_zone.sh && chmod +x /root/awg/awg-routing-block_ru_zone.sh && bash /root/awg/awg-routing-block_ru_zone.sh
 '
+
 # CRON
 # при запуске
-# ( crontab -l 2>/dev/null | grep -Fq '@reboot sleep 60 && /bin/bash /root/awg/awg-routing-block_ru_zone.sh' || ( crontab -l 2>/dev/null; echo '@reboot sleep 60 && /bin/bash /root/awg/awg-routing-block_ru_zone.sh' ) | crontab - )
+( crontab -l 2>/dev/null | grep -Fq '@reboot sleep 60 && /bin/bash /root/awg/awg-routing-block_ru_zone.sh' || ( crontab -l 2>/dev/null; echo '@reboot sleep 60 && /bin/bash /root/awg/awg-routing-block_ru_zone.sh' ) | crontab - )
 # раз в сутки
-# ( crontab -l 2>/dev/null | grep -Fq '0 4 * * * /bin/bash /root/awg/awg-routing-block_ru_zone.sh' || ( crontab -l 2>/dev/null; echo '0 4 * * * /bin/bash /root/awg/awg-routing-block_ru_zone.sh' ) | crontab - )
+( crontab -l 2>/dev/null | grep -Fq '0 4 * * * /bin/bash /root/awg/awg-routing-block_ru_zone.sh' || ( crontab -l 2>/dev/null; echo '0 4 * * * /bin/bash /root/awg/awg-routing-block_ru_zone.sh' ) | crontab - )
 # проверка
 # crontab -l
 
