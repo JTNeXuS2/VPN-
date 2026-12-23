@@ -30,20 +30,11 @@ RU_CHAIN="AWG_BLOCK_RU"
 #   "<протокол>/<порт>[,<порт>...]"  - явный протокол (tcp|udp)
 #   "<порт>[,<порт>...]"             - без протокола => и TCP, и UDP
 #   "icmp"                           - ICMP (без порта)
-#   порт: число, список через запятую, диапазон "N-M"
-# Примеры:
-#   "22"                  - SSH и на TCP, и на UDP
-#   "tcp/22"              - только TCP
-#   "udp/51820"           - WireGuard/AmneziaWG
-#   "80,443"              - HTTP/HTTPS на обоих протоколах
-#   "tcp/80,443"          - HTTP/HTTPS только TCP
-#   "8000-8100"           - диапазон на обоих протоколах
-#   "icmp"                - ICMP (ping)
 # ============================================================
 ALLOW_LIST=(
   "tcp/22"        # SSH (только TCP)
   "tcp/555"
-  "udp/51820"         # AmneziaWG / WireGuard (UDP, но формат без протокола => TCP+UDP)
+  "51820"         # AmneziaWG / WireGuard (TCP+UDP)
   "icmp"          # ICMP (ping)
 )
 
@@ -86,7 +77,7 @@ if fetch_ru_zone "$RU_ZONE_URL"; then
     mv -f "$RU_ZONE.tmp" "$RU_ZONE"
 elif fetch_ru_zone "$RU_ZONE_FALLBACK_URL"; then
     mv -f "$RU_ZONE.tmp" "$RU_ZONE"
-    echo "WARN: ipdeny недоступен - взял снимок RU-сетей из репозитория (может немного отставать от актуального)" >&2
+    echo "WARN: ipdeny недоступен - взял снимок RU-сетей из репозитория" >&2
 else
     echo "WARN: не удалось скачать список ни с ipdeny, ни из репозитория - использую прежний локальный" >&2
 fi
@@ -107,47 +98,29 @@ ipset create "$TMP_SET" hash:net family inet hashsize 65536 maxelem 200000
 {
     echo "flush $TMP_SET"
 
-    # 3a. ru.zone
     ru_loaded=0
     while IFS= read -r cidr; do
         cidr="${cidr%$'\r'}"
-        case "$cidr" in
-            ''|'#'*) continue ;;
-        esac
+        case "$cidr" in ''|'#'*) continue ;; esac
         if [[ "$cidr" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then
             echo "add $TMP_SET $cidr -exist"
             ru_loaded=$((ru_loaded + 1))
-        else
-            echo "WARN: некорректная запись в ru.zone: '$cidr' — пропуск" >&2
         fi
     done < "$RU_ZONE"
 
-    # 3b. manual_addon_block.txt
     manual_loaded=0
-    if [ -f "$MANUAL_ADDON_FILE" ]; then
-        if [ ! -s "$MANUAL_ADDON_FILE" ]; then
-            echo "INFO: файл $MANUAL_ADDON_FILE пуст — пропуск" >&2
-        else
-            while IFS= read -r line; do
-                line="${line%$'\r'}"
-                line="${line%%#*}"
-                line="$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-                [ -z "$line" ] && continue
-
-                if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                    line="${line}/32"
-                fi
-
-                if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then
-                    echo "add $TMP_SET $line -exist"
-                    manual_loaded=$((manual_loaded + 1))
-                else
-                    echo "WARN: некорректная запись в manual_addon_block.txt: '$line' — пропуск" >&2
-                fi
-            done < "$MANUAL_ADDON_FILE"
-        fi
-    else
-        echo "INFO: файл $MANUAL_ADDON_FILE не найден — используются только данные из ru.zone" >&2
+    if [ -f "$MANUAL_ADDON_FILE" ] && [ -s "$MANUAL_ADDON_FILE" ]; then
+        while IFS= read -r line; do
+            line="${line%$'\r'}"
+            line="${line%%#*}"
+            line="$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            [ -z "$line" ] && continue
+            [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && line="${line}/32"
+            if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then
+                echo "add $TMP_SET $line -exist"
+                manual_loaded=$((manual_loaded + 1))
+            fi
+        done < "$MANUAL_ADDON_FILE"
     fi
 
     echo "$ru_loaded $manual_loaded" > "${RESTORE_FILE}.counts"
@@ -157,7 +130,7 @@ read -r ru_loaded manual_loaded < "${RESTORE_FILE}.counts"
 total_loaded=$((ru_loaded + manual_loaded))
 
 if [ "$total_loaded" -eq 0 ]; then
-    echo "ERROR: не удалось загрузить ни одной сети из $RU_ZONE и $MANUAL_ADDON_FILE" >&2
+    echo "ERROR: не удалось загрузить ни одной сети" >&2
     ipset destroy "$TMP_SET" 2>/dev/null || true
     rm -f "$RESTORE_FILE" "${RESTORE_FILE}.counts"
     exit 1
@@ -182,20 +155,20 @@ echo "INFO: ipset $RU_SET загружен: из ru.zone — $ru_loaded, из ma
 iptables -N "$RU_CHAIN" 2>/dev/null || true
 iptables -F "$RU_CHAIN"
 
-# --- 4a. RETURN для исключений (до блокировки) ---
-# Разбирает запись ALLOW_LIST и для каждого протокола/порта добавляет
-# RETURN в цепочку RU_CHAIN (и dport, и sport).
+# --- 4a. Исключения добавляем В НАЧАЛО цепочки (-I 1), чтобы они имели приоритет
+# над блокирующими правилами (которые добавляются в конец через -A).
+# Добавляем два варианта матча:
+#   - по --dport/--sport (обычный трафик)
+#   - по conntrack --ctorigdstport/--ctorigsrcport (Docker DNAT меняет порт)
 add_allow_rules() {
     local entry="$1"
     local proto ports p
 
-    # ICMP
     if [ "$entry" = "icmp" ]; then
-        iptables -A "$RU_CHAIN" -p icmp -j RETURN
+        iptables -I "$RU_CHAIN" 1 -p icmp -j RETURN
         return 0
     fi
 
-    # Есть ли явный протокол?
     if [[ "$entry" == */* ]]; then
         proto="${entry%%/*}"
         ports="${entry#*/}"
@@ -207,7 +180,6 @@ add_allow_rules() {
                 ;;
         esac
     else
-        # Без протокола => применяем и к TCP, и к UDP
         proto="both"
         ports="$entry"
     fi
@@ -236,8 +208,11 @@ add_allow_rules() {
 
         local pr
         for pr in "${protos[@]}"; do
-            iptables -A "$RU_CHAIN" -p "$pr" --dport "$p" -j RETURN
-            iptables -A "$RU_CHAIN" -p "$pr" --sport "$p" -j RETURN
+            # Обычные dport/sport — в начало цепочки
+            iptables -I "$RU_CHAIN" 1 -p "$pr" --dport "$p" -j RETURN
+            iptables -I "$RU_CHAIN" 1 -p "$pr" --sport "$p" -j RETURN
+            # Docker DNAT: матчим по original destination port (conntrack)
+            iptables -I "$RU_CHAIN" 1 -p "$pr" -m conntrack --ctorigdstport "$p" -j RETURN 2>/dev/null || true
         done
     done
 }
@@ -246,19 +221,12 @@ for entry in "${ALLOW_LIST[@]}"; do
     add_allow_rules "$entry"
 done
 
-# Блокировка российских IP (dst — исходящие, src — входящие)
+# --- 4b. Блокирующие правила — В КОНЕЦ цепочки (-A) ---
 iptables -A "$RU_CHAIN" -m set --match-set "$RU_SET" dst -j REJECT --reject-with icmp-admin-prohibited
 iptables -A "$RU_CHAIN" -m set --match-set "$RU_SET" src -j REJECT --reject-with icmp-admin-prohibited
 
-# --- 5. Идемпотентная привязка цепочки к хукам ---
-for hook in INPUT OUTPUT FORWARD; do
-    while iptables -C "$hook" -j "$RU_CHAIN" 2>/dev/null; do
-        iptables -D "$hook" -j "$RU_CHAIN"
-    done
-    iptables -I "$hook" 1 -j "$RU_CHAIN"
-done
-
-# --- 6. Идемпотентные ACCEPT-правила в INPUT/OUTPUT (верхний уровень) ---
+# --- 5. Идемпотентные ACCEPT-правила в INPUT/OUTPUT/FORWARD (верхний уровень) ---
+# Добавляем ACCEPT для dport и sport (чтобы ответные пакеты не резались)
 add_top_accept_rules() {
     local entry="$1"
     local proto ports hook p
@@ -303,22 +271,48 @@ add_top_accept_rules() {
 
         local pr
         for pr in "${protos[@]}"; do
-            for hook in INPUT OUTPUT; do
+            for hook in INPUT OUTPUT FORWARD; do
+                # dport
                 while iptables -C "$hook" -p "$pr" --dport "$p" -j ACCEPT 2>/dev/null; do
                     iptables -D "$hook" -p "$pr" --dport "$p" -j ACCEPT
                 done
                 iptables -I "$hook" 1 -p "$pr" --dport "$p" -j ACCEPT
+                # sport (ответные пакеты)
+                while iptables -C "$hook" -p "$pr" --sport "$p" -j ACCEPT 2>/dev/null; do
+                    iptables -D "$hook" -p "$pr" --sport "$p" -j ACCEPT
+                done
+                iptables -I "$hook" 1 -p "$pr" --sport "$p" -j ACCEPT
             done
         done
     done
 }
 
+# Сначала убираем старую привязку цепочки, чтобы ACCEPT оказались выше
+for hook in INPUT OUTPUT FORWARD; do
+    while iptables -C "$hook" -j "$RU_CHAIN" 2>/dev/null; do
+        iptables -D "$hook" -j "$RU_CHAIN"
+    done
+done
+
+# Вставляем ACCEPT-правила в начало хуков
 for entry in "${ALLOW_LIST[@]}"; do
     add_top_accept_rules "$entry"
 done
 
+# Теперь привязываем AWG_BLOCK_RU ПОСЛЕ ACCEPT-правил (позиция 2, или в конец ACCEPT-блока)
+for hook in INPUT OUTPUT FORWARD; do
+    # Определяем позицию сразу после последнего ACCEPT для ALLOW_LIST
+    pos=1
+    while true; do
+        rule=$(iptables -L "$hook" -n --line-numbers 2>/dev/null | awk -v n="$pos" '$1==n {print $0}')
+        [[ "$rule" == *"ACCEPT"* ]] || break
+        pos=$((pos + 1))
+    done
+    iptables -I "$hook" "$pos" -j "$RU_CHAIN"
+done
+
 echo ""
-echo "INFO: применены исключения из ALLOW_LIST:"
+echo "INFO: применены исключения из ALLOW_LIST (приоритет над блокировкой):"
 for entry in "${ALLOW_LIST[@]}"; do
     echo "      - $entry"
 done
