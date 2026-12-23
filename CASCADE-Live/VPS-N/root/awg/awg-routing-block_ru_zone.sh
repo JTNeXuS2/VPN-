@@ -42,7 +42,7 @@ RU_CHAIN="AWG_BLOCK_RU"
 # ============================================================
 ALLOW_LIST=(
   "tcp/22"        # SSH (только TCP)
-  "tcp/8080"
+  "tcp/555"
   "51820"         # AmneziaWG / WireGuard (UDP, но формат без протокола => TCP+UDP)
   "icmp"          # ICMP (ping)
 )
