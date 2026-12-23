@@ -21,24 +21,153 @@ AWG_DIR="/root/awg"
 
 RU_ZONE="$AWG_DIR/ru.zone"
 MANUAL_ADDON_FILE="$AWG_DIR/manual_addon_block.txt"
+EXCLUDE_FILE="$AWG_DIR/exclude.txt"
 RU_SET="awg_block_ru"
 RU_CHAIN="AWG_BLOCK_RU"
 
 # ============================================================
 # СПИСОК ИСКЛЮЧЕНИЙ (разрешённые протоколы/порты)
-# Формат:
-#   "<протокол>/<порт>[,<порт>...]"  - явный протокол (tcp|udp)
-#   "<порт>[,<порт>...]"             - без протокола => и TCP, и UDP
-#   "icmp"                           - ICMP (без порта)
 # ============================================================
 ALLOW_LIST=(
-  "tcp/22"        # SSH (только TCP)
+  "tcp/22"
   "tcp/555"
-  "51820"         # AmneziaWG / WireGuard (TCP+UDP)
-  "icmp"          # ICMP (ping)
+  "51820"
+  "icmp"
 )
 
 trap 'rm -f "$RU_ZONE.tmp" "${RU_SET}_tmp" "${RU_SET}_restore.tmp" 2>/dev/null || true' EXIT
+
+# ============================================================
+# ХЕЛПЕРЫ: exclude.txt и режим stop
+# ============================================================
+
+ensure_exclude_file() {
+    mkdir -p "$AWG_DIR"
+    if [ ! -f "$EXCLUDE_FILE" ]; then
+        cat > "$EXCLUDE_FILE" << 'EOF'
+# Адреса и подсети, исключённые из блокировки RU-сетей
+# Формат: по одной записи на строку. CIDR или одиночный IP (будет /32)
+# Примеры:
+# 1.2.3.4
+# 5.6.7.0/24
+# Комментарии (#) и пустые строки игнорируются.
+EOF
+        echo "INFO: создан файл исключений $EXCLUDE_FILE" >&2
+    fi
+}
+
+# Выдаёт нормализованные записи (одиночный IP -> /32) по одной в строку
+read_exclude_entries() {
+    [ -f "$EXCLUDE_FILE" ] || return 0
+    while IFS= read -r line; do
+        line="${line%$'\r'}"
+        line="${line%%#*}"
+        line="$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+        [ -z "$line" ] && continue
+        if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            line="${line}/32"
+        fi
+        if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then
+            echo "$line"
+        else
+            echo "WARN: некорректная запись в exclude.txt: '$line' — пропуск" >&2
+        fi
+    done < "$EXCLUDE_FILE"
+}
+
+stop_blocking() {
+    echo "INFO: остановка блокировки (удаляем правила/цепочки/ipset, созданные скриптом)..."
+
+    # 1. Удалить привязки filter-цепочки
+    for hook in INPUT OUTPUT FORWARD; do
+        while iptables -C "$hook" -j "$RU_CHAIN" 2>/dev/null; do
+            iptables -D "$hook" -j "$RU_CHAIN"
+        done
+    done
+
+    # 2. Удалить сами цепочки
+    iptables -F "$RU_CHAIN" 2>/dev/null || true
+    iptables -X "$RU_CHAIN" 2>/dev/null || true
+
+    # 3. Удалить ACCEPT-правила, которые скрипт добавлял в INPUT/OUTPUT/FORWARD
+    for entry in "${ALLOW_LIST[@]}"; do
+        if [ "$entry" = "icmp" ]; then
+            for hook in INPUT OUTPUT; do
+                while iptables -C "$hook" -p icmp -j ACCEPT 2>/dev/null; do
+                    iptables -D "$hook" -p icmp -j ACCEPT
+                done
+            done
+            continue
+        fi
+        if [[ "$entry" == */* ]]; then
+            proto="${entry%%/*}"
+            ports="${entry#*/}"
+        else
+            proto="both"
+            ports="$entry"
+        fi
+        case "$proto" in tcp|udp) ;; *) continue ;; esac
+        [ -z "$ports" ] && continue
+        IFS=',' read -ra port_arr <<< "$ports"
+        for p in "${port_arr[@]}"; do
+            p="${p// /}"
+            [ -z "$p" ] && continue
+            [[ "$p" =~ ^[0-9]+(-[0-9]+)?$ ]] || continue
+            local_protos=()
+            if [ "$proto" = "both" ]; then local_protos=(tcp udp); else local_protos=("$proto"); fi
+            for pr in "${local_protos[@]}"; do
+                for hook in INPUT OUTPUT FORWARD; do
+                    while iptables -C "$hook" -p "$pr" --dport "$p" -j ACCEPT 2>/dev/null; do
+                        iptables -D "$hook" -p "$pr" --dport "$p" -j ACCEPT
+                    done
+                    while iptables -C "$hook" -p "$pr" --sport "$p" -j ACCEPT 2>/dev/null; do
+                        iptables -D "$hook" -p "$pr" --sport "$p" -j ACCEPT
+                    done
+                done
+            done
+        done
+    done
+
+    # 4. Удалить ipset
+    ipset destroy "$RU_SET" 2>/dev/null || true
+    ipset destroy "${RU_SET}_tmp" 2>/dev/null || true
+
+    echo "INFO: блокировка остановлена (правила, цепочки и ipset удалены)."
+}
+
+# ============================================================
+# РЕЖИМЫ ЗАПУСКА
+# ============================================================
+
+case "${1:-}" in
+    stop)
+        stop_blocking
+        exit 0
+        ;;
+    exclude)
+        ADDR="${2:-}"
+        if [ -z "$ADDR" ]; then
+            echo "ERROR: укажите IP или подсеть. Пример: $0 exclude 1.2.3.4" >&2
+            exit 1
+        fi
+        if [[ "$ADDR" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            ADDR="${ADDR}/32"
+        fi
+        if ! [[ "$ADDR" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then
+            echo "ERROR: некорректный адрес/подсеть: $ADDR" >&2
+            exit 1
+        fi
+        ensure_exclude_file
+        if grep -Fxq "$ADDR" "$EXCLUDE_FILE" 2>/dev/null; then
+            echo "INFO: $ADDR уже есть в $EXCLUDE_FILE"
+        else
+            printf '%s\n' "$ADDR" >> "$EXCLUDE_FILE"
+            echo "INFO: $ADDR добавлен в $EXCLUDE_FILE"
+        fi
+        # Перезапуск основного режима, чтобы применить исключение
+        exec bash "$0"
+        ;;
+esac
 
 # --- 0. Проверка и доустановка зависимостей ---
 need_pkgs=()
@@ -73,6 +202,7 @@ fetch_ru_zone() {
 
 # --- 1. Скачивание списка RU-сетей ---
 mkdir -p "$AWG_DIR"
+ensure_exclude_file
 if fetch_ru_zone "$RU_ZONE_URL"; then
     mv -f "$RU_ZONE.tmp" "$RU_ZONE"
 elif fetch_ru_zone "$RU_ZONE_FALLBACK_URL"; then
@@ -123,6 +253,12 @@ ipset create "$TMP_SET" hash:net family inet hashsize 65536 maxelem 200000
         done < "$MANUAL_ADDON_FILE"
     fi
 
+    # Удаляем точные совпадения из exclude.txt (гарантия на уровне ipset)
+    while IFS= read -r ex; do
+        [ -z "$ex" ] && continue
+        echo "del $TMP_SET $ex -exist"
+    done < <(read_exclude_entries)
+
     echo "$ru_loaded $manual_loaded" > "${RESTORE_FILE}.counts"
 } > "$RESTORE_FILE"
 
@@ -155,11 +291,15 @@ echo "INFO: ipset $RU_SET загружен: из ru.zone — $ru_loaded, из ma
 iptables -N "$RU_CHAIN" 2>/dev/null || true
 iptables -F "$RU_CHAIN"
 
-# --- 4a. Исключения добавляем В НАЧАЛО цепочки (-I 1), чтобы они имели приоритет
-# над блокирующими правилами (которые добавляются в конец через -A).
-# Добавляем два варианта матча:
-#   - по --dport/--sport (обычный трафик)
-#   - по conntrack --ctorigdstport/--ctorigsrcport (Docker DNAT меняет порт)
+# --- 4a. Исключения из exclude.txt — САМЫЕ ВЫСОКИЕ ПО ПРИОРИТЕТУ (в начало цепочки) ---
+# Гарантирует, что даже если адрес входит в крупную RU-сеть в ipset, он не блокируется.
+while IFS= read -r ex; do
+    [ -z "$ex" ] && continue
+    iptables -I "$RU_CHAIN" 1 -s "$ex" -j RETURN
+    iptables -I "$RU_CHAIN" 1 -d "$ex" -j RETURN
+done < <(read_exclude_entries)
+
+# --- 4b. RETURN для ALLOW_LIST (порты/протоколы) ---
 add_allow_rules() {
     local entry="$1"
     local proto ports p
@@ -208,10 +348,8 @@ add_allow_rules() {
 
         local pr
         for pr in "${protos[@]}"; do
-            # Обычные dport/sport — в начало цепочки
             iptables -I "$RU_CHAIN" 1 -p "$pr" --dport "$p" -j RETURN
             iptables -I "$RU_CHAIN" 1 -p "$pr" --sport "$p" -j RETURN
-            # Docker DNAT: матчим по original destination port (conntrack)
             iptables -I "$RU_CHAIN" 1 -p "$pr" -m conntrack --ctorigdstport "$p" -j RETURN 2>/dev/null || true
         done
     done
@@ -221,12 +359,11 @@ for entry in "${ALLOW_LIST[@]}"; do
     add_allow_rules "$entry"
 done
 
-# --- 4b. Блокирующие правила — В КОНЕЦ цепочки (-A) ---
+# --- 4c. Блокирующие правила — В КОНЕЦ цепочки (-A) ---
 iptables -A "$RU_CHAIN" -m set --match-set "$RU_SET" dst -j REJECT --reject-with icmp-admin-prohibited
 iptables -A "$RU_CHAIN" -m set --match-set "$RU_SET" src -j REJECT --reject-with icmp-admin-prohibited
 
 # --- 5. Идемпотентные ACCEPT-правила в INPUT/OUTPUT/FORWARD (верхний уровень) ---
-# Добавляем ACCEPT для dport и sport (чтобы ответные пакеты не резались)
 add_top_accept_rules() {
     local entry="$1"
     local proto ports hook p
@@ -272,12 +409,10 @@ add_top_accept_rules() {
         local pr
         for pr in "${protos[@]}"; do
             for hook in INPUT OUTPUT FORWARD; do
-                # dport
                 while iptables -C "$hook" -p "$pr" --dport "$p" -j ACCEPT 2>/dev/null; do
                     iptables -D "$hook" -p "$pr" --dport "$p" -j ACCEPT
                 done
                 iptables -I "$hook" 1 -p "$pr" --dport "$p" -j ACCEPT
-                # sport (ответные пакеты)
                 while iptables -C "$hook" -p "$pr" --sport "$p" -j ACCEPT 2>/dev/null; do
                     iptables -D "$hook" -p "$pr" --sport "$p" -j ACCEPT
                 done
@@ -287,21 +422,19 @@ add_top_accept_rules() {
     done
 }
 
-# Сначала убираем старую привязку цепочки, чтобы ACCEPT оказались выше
+# Убираем старую привязку цепочки, чтобы ACCEPT оказались выше
 for hook in INPUT OUTPUT FORWARD; do
     while iptables -C "$hook" -j "$RU_CHAIN" 2>/dev/null; do
         iptables -D "$hook" -j "$RU_CHAIN"
     done
 done
 
-# Вставляем ACCEPT-правила в начало хуков
 for entry in "${ALLOW_LIST[@]}"; do
     add_top_accept_rules "$entry"
 done
 
-# Теперь привязываем AWG_BLOCK_RU ПОСЛЕ ACCEPT-правил (позиция 2, или в конец ACCEPT-блока)
+# Привязываем AWG_BLOCK_RU после ACCEPT-правил
 for hook in INPUT OUTPUT FORWARD; do
-    # Определяем позицию сразу после последнего ACCEPT для ALLOW_LIST
     pos=1
     while true; do
         rule=$(iptables -L "$hook" -n --line-numbers 2>/dev/null | awk -v n="$pos" '$1==n {print $0}')
@@ -312,11 +445,12 @@ for hook in INPUT OUTPUT FORWARD; do
 done
 
 echo ""
-echo "INFO: применены исключения из ALLOW_LIST (приоритет над блокировкой):"
+echo "INFO: применены исключения из ALLOW_LIST:"
 for entry in "${ALLOW_LIST[@]}"; do
     echo "      - $entry"
 done
 echo "INFO: блокировка российских IP активирована (INPUT, OUTPUT, FORWARD)"
 echo "INFO: всего сетей в ipset $RU_SET: $total_loaded (ru.zone: $ru_loaded, manual_addon_block.txt: $manual_loaded)"
+echo "INFO: файл исключений: $EXCLUDE_FILE"
 
 exit 0
