@@ -31,6 +31,7 @@ RU_CHAIN="AWG_BLOCK_RU"
 ALLOW_LIST=(
   "tcp/22"
   "tcp/555"
+  "tcp/5000"
   "51820"
   "icmp"
 )
