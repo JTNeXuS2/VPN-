@@ -33,7 +33,7 @@ echo ""
 read -p " [#] Введите пароль WEB панели: " WEB_PASSWORD < /dev/tty
 
 # Получение внешнего IP сервера
-wg_host=$(wget -q -O - http://icanhazip.com)
+wg_host=$(wget -4 -q -O - http://icanhazip.com)
 
 # Порты
 WEB_PORT=5000
