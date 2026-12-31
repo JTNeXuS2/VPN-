@@ -171,6 +171,7 @@ docker run --detach \
   --env WG_PERSISTENT_KEEPALIVE=25 \
   --env EXPERIMENTAL_AWG=true \
   --env OVERRIDE_AUTO_AWG=awg \
+  --volume /lib/modules:/lib/modules:ro \
   --volume ~/.wg-easy:/etc/wireguard \
   --cap-add NET_ADMIN \
   --cap-add SYS_MODULE \
@@ -184,8 +185,6 @@ docker run --detach \
 clear
 docker ps
 echo " ================================ "
-docker logs wg-easy --tail 50
-echo ""
 echo "== WEB адрес WG == http://$wg_host:$wg_webport"
 
 echo "" # Проверить логи
