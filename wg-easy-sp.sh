@@ -1,5 +1,10 @@
 #!/bin/sh
 
+: '
+# установка
+curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/amnezia-web-ui-setup.sh | sh
+'
+
 ###############################################
 # Установка ядра AWG
 ###############################################
