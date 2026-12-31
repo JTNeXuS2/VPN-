@@ -6,50 +6,6 @@ curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/wg-eas
 '
 
 ###############################################
-# Установка ядра AWG
-###############################################
-if lsmod | grep -q "^amneziawg"; then
-    echo "== Модуль ядра amneziawg уже загружен, пропускаем установку =="
-else
-    echo "== Установка ядра AWG =="
-    sudo apt update -y && sudo apt install -y software-properties-common && sudo add-apt-repository ppa:amnezia/ppa -y && sudo apt update -y
-    sudo apt install -y curl ipset resolvconf dkms linux-headers-$(uname -r) amneziawg-tools amneziawg-dkms
-    sudo modprobe amneziawg && ! grep -q "^amneziawg$" /etc/modules && echo "amneziawg" | sudo tee -a /etc/modules
-    sudo dkms status && sudo lsmod | grep amneziawg
-fi
-
-if command -v htpasswd >/dev/null 2>&1; then
-    echo "== apache2-utils уже установлен =="
-else
-    echo "== Установка apache2-utils =="
-    sudo apt install -y apache2-utils
-fi
-
-###############################################
-# Проверить и запустить awg туннель VPS_0 -> VPS_N
-systemctl stop awg-quick@awg1
-chmod 600 /etc/amnezia/amneziawg/awg1.conf
-systemctl start awg-quick@awg1
-sudo awg show awg1
-
-if [ ! -L /root/awg/awg1_link.conf ]; then
-    ln -s /etc/amnezia/amneziawg/awg1.conf /root/awg/awg1_link.conf
-fi
-
-echo "=== Проверка туннеля ==="
-if curl -s --interface awg1 --max-time 5 -o /dev/null -w "%{http_code}" https://google.com 2>/dev/null | grep -q "200\|301\|302"; then
-    echo "✓ Туннель работает"
-else
-    echo "✗ Туннель не работает, пробуем microsoft.com..."
-    if curl -s --interface awg1 --max-time 5 -o /dev/null -w "%{http_code}" https://microsoft.com 2>/dev/null | grep -q "200\|301\|302"; then
-        echo "✓ Туннель работает"
-    else
-        echo "✗ Туннель НЕ РАБОТАЕТ! требуется проверить клиентский конфиг или модуль ядра"
-    fi
-fi
-
-
-###############################################
 # Установка Docker
 ###############################################
 if command -v docker >/dev/null 2>&1; then
@@ -113,9 +69,10 @@ docker run --detach \
 clear
 docker ps
 echo " ================================ "
-# Проверить логи
-docker logs wg-easy --tail 50
-echo ""
 echo "== WEB адрес WG == http://$wg_host:$wg_webport"
+# Проверить логи
+sleep 3
+echo ""
+docker logs wg-easy --tail 50
 
 exit 0
