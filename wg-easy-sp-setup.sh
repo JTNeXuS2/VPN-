@@ -1,10 +1,9 @@
 #!/bin/sh
 
 : '
-# установка
+# установка и сборка контейнера на awg ядре 3.1
 curl -sSL https://raw.githubusercontent.com/JTNeXuS2/VPN-/refs/heads/main/wg-easy-sp-setup.sh | sh
 '
-
 
 ###############################################
 # Установка ядра AWG
