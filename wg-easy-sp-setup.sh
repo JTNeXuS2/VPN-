@@ -52,9 +52,11 @@ fi
 ###############################################
 # Проверить и запустить awg туннель VPS_0 -> VPS_N
 systemctl stop awg-quick@awg1
-chmod 600 /etc/amnezia/amneziawg/awg1.conf
-systemctl start awg-quick@awg1
-sudo awg show awg1
+if [ -e /etc/amnezia/amneziawg/awg1.conf ]; then
+    chmod 600 /etc/amnezia/amneziawg/awg1.conf
+    systemctl start awg-quick@awg1
+    sudo awg show awg1
+fi
 
 if [ ! -L /root/awg/awg1_link.conf ]; then
     ln -s /etc/amnezia/amneziawg/awg1.conf /root/awg/awg1_link.conf
